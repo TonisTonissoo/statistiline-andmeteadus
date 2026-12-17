@@ -1,0 +1,455 @@
+---
+title: "analysis"
+output: html_document
+---
+
+Andmete alla laadimine ja tutvumine.
+
+```{r}
+andmed = read.csv2(file = "data/processed/data_big.csv")
+
+head(andmed)
+dim(andmed)
+str(andmed)
+sum(is.na(andmed))
+
+```
+
+```{r}
+library(lubridate)
+
+andmed$kuupaev = ymd(andmed$kuupaev)
+```
+
+```{r}
+str(andmed)
+table(diff(andmed$kuupaev))
+```
+
+```{r}
+summary(andmed[, -1])
+sd(andmed$temp)
+sd(andmed$tuul)
+sd(andmed$sademed)
+sd(andmed$niiskus)
+sd(andmed$paikesepaiste)
+sd(andmed$Tarbimine)
+```
+
+Histogrammid
+
+```{r}
+hist(andmed$Tarbimine)
+hist(andmed$temp)
+hist(andmed$tuul)
+hist(andmed$sademed)
+hist(andmed$niiskus)
+hist(andmed$paikesepaiste)
+```
+
+```{r}
+library(ggplot2)
+
+ggplot(andmed, aes(x=kuupaev, y=Tarbimine)) +
+  geom_line()
+
+ggplot(andmed, aes(x=kuupaev, y=temp)) +
+  geom_line()
+
+ggplot(andmed, aes(x=temp, y=Tarbimine)) +
+  geom_point()
+```
+
+```{r}
+attach(andmed)
+mudel1 = lm(Tarbimine ~ temp)
+summary(mudel1)
+```
+
+```{r}
+mudel2 = lm(Tarbimine ~ temp + tuul + sademed + niiskus + paikesepaiste)
+summary(mudel2)
+```
+
+```{r}
+plot(mudel2)
+acf(residuals(mudel2))
+```
+
+```{r}
+andmed$nadalapaev = wday(kuupaev, label = T, week_start = 1)
+table(andmed$nadalapaev)
+str(andmed$nadalapaev)
+andmed$nadalapaev = factor(andmed$nadalapaev, ordered = FALSE)
+```
+
+```{r}
+mudel3 = lm(Tarbimine ~ temp + tuul + sademed + niiskus + paikesepaiste + nadalapaev)
+summary(mudel3)
+```
+
+```{r}
+acf(residuals(mudel3))
+```
+
+```{r}
+andmed$aeg = 1:nrow(andmed)
+```
+
+```{r}
+library(nlme)
+mudel4 = gls(Tarbimine ~ temp + tuul + sademed + niiskus + paikesepaiste + nadalapaev, correlation=corARMA(form=~aeg, p=1), method="ML", data = andmed)
+summary(mudel4)
+AIC(mudel3, mudel4)
+
+```
+
+```{r}
+plot(pacf(residuals(mudel3)))
+```
+
+```{r}
+mudel5 = gls(Tarbimine ~ temp + tuul + sademed + niiskus + paikesepaiste + nadalapaev, correlation=corARMA(form=~aeg, p=2), method="ML", data = andmed)
+summary(mudel5)
+AIC(mudel4, mudel5)
+```
+
+```{r}
+mudel6 = gls(Tarbimine ~ temp + tuul + niiskus + paikesepaiste + nadalapaev, correlation=corARMA(form=~aeg, p=2), method="ML", data = andmed)
+summary(mudel6)
+AIC(mudel5, mudel6)
+```
+
+```{r}
+mudel7 = gls(Tarbimine ~ temp + tuul + niiskus + paikesepaiste + nadalapaev, correlation=corARMA(form=~aeg, p=1), method="ML", data = andmed)
+summary(mudel7)
+AIC(mudel6, mudel7)
+```
+
+```{r}
+summary(mudel6)$tTable
+
+```
+
+```{r}
+plot(mudel6)
+```
+
+```{r}
+plot(andmed$temp, residuals(mudel6))
+abline(h = 0, col = "red")
+```
+
+```{r}
+mudel8 = gls(Tarbimine ~ temp + I(temp^2) + tuul + niiskus + paikesepaiste + nadalapaev, correlation=corARMA(form=~aeg, p=2), method="ML", data = andmed)
+summary(mudel8)
+summary(mudel8)$tTable
+AIC(mudel6, mudel8)
+plot(mudel8)
+```
+
+```{r}
+plot(mudel8)
+```
+
+```{r}
+plot(andmed$temp, residuals(mudel8))
+abline(h = 0, col = "red")
+```
+
+```{r}
+acf(residuals(mudel8, type = "normalized"))
+pacf(residuals(mudel8, type = "normalized"))
+```
+
+```{r}
+plot(andmed$kuupaev, residuals(mudel8), type = "l")
+abline(h = 0, col = "red")
+```
+
+```{r}
+andmed$kuu = factor(month(andmed$kuupaev))
+```
+
+```{r}
+mudel9 = gls(Tarbimine ~ temp + I(temp^2) + tuul + niiskus + paikesepaiste + nadalapaev + kuu, correlation=corARMA(form=~aeg, p=2), method="ML", data = andmed)
+summary(mudel9)
+summary(mudel9)$tTable
+AIC(mudel8, mudel9)
+plot(mudel9)
+```
+
+```{r}
+plot(andmed$temp, residuals(mudel9))
+abline(h = 0, col = "red")
+
+plot(andmed$kuupaev, residuals(mudel9), type = "l")
+abline(h = 0, col = "red")
+
+acf(residuals(mudel9, type = "normalized"))
+```
+
+```{r}
+qqnorm(residuals(mudel9, type = "normalized"))
+qqline(residuals(mudel9, type = "normalized"), col = "red")
+hist(residuals(mudel9, type = "normalized"), breaks = 30)
+```
+
+```{r}
+par(mfrow = c(2, 2))
+
+plot(andmed$temp, residuals(mudel9))
+abline(h = 0, col = "red")
+
+plot(andmed$tuul, residuals(mudel9))
+abline(h = 0, col = "red")
+
+plot(andmed$niiskus, residuals(mudel9))
+abline(h = 0, col = "red")
+
+plot(andmed$paikesepaiste, residuals(mudel9))
+abline(h = 0, col = "red")
+
+par(mfrow = c(1, 1))
+```
+
+```{r}
+plot(andmed$tuul, residuals(mudel9))
+abline(h = 0, col = "red")
+lines(lowess(andmed$tuul, residuals(mudel9)), col = "blue", lwd = 2)
+```
+
+```{r}
+plot(andmed$niiskus, residuals(mudel9))
+abline(h = 0, col = "red")
+lines(lowess(andmed$niiskus, residuals(mudel9)), col = "blue", lwd = 2)
+```
+
+```{r}
+plot(andmed$paikesepaiste, residuals(mudel9))
+abline(h = 0, col = "red")
+lines(lowess(andmed$paikesepaiste, residuals(mudel9)), col = "blue", lwd = 2)
+```
+
+```{r}
+mudel9_niiskus = update(mudel9, . ~ . + I(niiskus^2))
+
+mudel9_paike = update(mudel9, . ~ . + I(paikesepaiste^2))
+
+AIC(mudel9, mudel9_niiskus, mudel9_paike)
+```
+
+```{r}
+summary(mudel9_niiskus)$tTable
+summary(mudel9_paike)$tTable
+```
+
+```{r}
+mudel9_molemad = update(mudel9_paike, . ~ . + I(niiskus^2))
+
+AIC(mudel9, mudel9_niiskus, mudel9_paike, mudel9_molemad)
+
+summary(mudel9_molemad)$tTable
+```
+
+```{r}
+mudel9_paike_tuul = update(mudel9_paike, . ~ . + I(tuul^2))
+
+AIC(mudel9_paike, mudel9_paike_tuul)
+
+summary(mudel9_paike_tuul)$tTable
+```
+
+```{r}
+plot(mudel9_paike)
+
+plot(andmed$paikesepaiste, residuals(mudel9_paike))
+abline(h = 0, col = "red")
+lines(lowess(andmed$paikesepaiste,
+             residuals(mudel9_paike)), col = "blue", lwd = 2)
+
+acf(residuals(mudel9_paike, type = "normalized"))
+```
+
+```{r}
+mudel9_paike_AR1 = update(
+  mudel9_paike,
+  correlation = corARMA(form = ~aeg, p = 1)
+)
+
+AIC(mudel9_paike, mudel9_paike_AR1)
+```
+
+```{r}
+mudel10 = gls(Tarbimine ~ temp + I(temp^2) + tuul + niiskus + paikesepaiste + nadalapaev + kuu, correlation=corARMA(form=~aeg, p=1), method="ML", data = andmed)
+summary(mudel10)
+AIC(mudel9, mudel10)
+```
+
+```{r}
+mudel11 = gls(
+  Tarbimine ~ temp + I(temp^2) + tuul + niiskus +
+    paikesepaiste + I(paikesepaiste^2) + nadalapaev + kuu,
+  correlation = corARMA(form = ~aeg, p = 2),
+  method = "ML",
+  data = andmed
+)
+```
+
+```{r}
+AIC(mudel9, mudel11)
+```
+
+```{r}
+test = read.csv2("data/processed/test_data_2026.csv")
+
+test$kuupaev = ymd(test$kuupaev)
+
+test$nadalapaev = wday(test$kuupaev, label = T, week_start = 1)
+test$nadalapaev = factor(test$nadalapaev, ordered = FALSE)
+
+test$kuu = factor(month(test$kuupaev),
+                  levels = levels(andmed$kuu))
+
+test$aeg = nrow(andmed) + 1:nrow(test)
+
+
+```
+
+```{r}
+# Lõpliku mudeli prognoos
+prognoos = predict(mudel9, newdata = test)
+
+length(prognoos)
+head(prognoos)
+
+plot(test$kuupaev, test$Tarbimine, type = "l")
+lines(test$kuupaev, prognoos, col = "red")
+
+viga = test$Tarbimine - prognoos
+
+summary(viga)
+mean(viga)
+mean(abs(viga))
+sqrt(mean(viga^2))
+mean(abs(viga)) / mean(test$Tarbimine) * 100
+
+# Lihtsa lineaarse regressiooni prognoos
+prognoos1 = predict(mudel1, newdata = test)
+
+viga1 = test$Tarbimine - prognoos1
+
+summary(viga1)
+mean(viga1)
+mean(abs(viga1))
+sqrt(mean(viga1^2))
+mean(abs(viga1)) / mean(test$Tarbimine) * 100
+
+# MAE protsentuaalne vähenemine
+(1 - mean(abs(viga)) / mean(abs(viga1))) * 100
+```
+
+```{r}
+# Täiendatud mudeli prognoos
+prognoos11 = predict(mudel11, newdata = test)
+
+viga11 = test$Tarbimine - prognoos11
+
+summary(viga11)
+mean(viga11)
+mean(abs(viga11))
+sqrt(mean(viga11^2))
+mean(abs(viga11)) / mean(test$Tarbimine) * 100
+
+# MAE vähenemine võrreldes lihtsa regressiooniga
+(1 - mean(abs(viga11)) / mean(abs(viga1))) * 100
+```
+
+```{r}
+aic_andmed = data.frame(
+  Mudel = factor(
+    c("LM", "AR(1)", "AR(2)", "Ilma sademeteta",
+      "Temp. ruutliige", "Kuude lisamine", "Päikesepaiste ruutliige"),
+    levels = c("LM", "AR(1)", "AR(2)", "Ilma sademeteta",
+               "Temp. ruutliige", "Kuude lisamine", "Päikesepaiste ruutliige")
+  ),
+  AIC = c(AIC(mudel3), AIC(mudel4), AIC(mudel5),
+          AIC(mudel6), AIC(mudel8), AIC(mudel9), AIC(mudel11))
+)
+```
+
+```{r}
+library(ggplot2)
+
+p <- ggplot(aic_andmed, aes(x = Mudel, y = AIC, group = 1)) +
+  geom_line(color = "#BFBEBE", linewidth = 1) +
+  geom_point(aes(color = AIC == min(AIC)), size = 4) +
+  geom_text(aes(label = round(AIC, 1),
+                color = AIC == min(AIC),
+                fontface = ifelse(AIC == min(AIC), "bold", "plain")),
+            vjust = -1, size = 5) +
+  scale_color_manual(values = c("#646369", "#174A7E"),
+                     guide = "none") +
+  scale_x_discrete(labels = function(x) stringr::str_wrap(x, 12)) +
+  scale_y_continuous(expand = expansion(mult = c(0.05, 0.15))) +
+  labs(title = "Mudelite võrdlus",
+       x = NULL, y = "AIC") +
+  theme_minimal(base_size = 16) +
+  theme(
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank(),
+    plot.title = element_text(face = "bold", size = 20),
+    axis.text.x = element_text(hjust = 0.5),
+    plot.margin = margin(15, 20, 15, 15)
+  )
+
+p
+
+# Salvestamine
+dir.create("figures", showWarnings = FALSE)
+
+ggsave("figures/mudelite_vordlus.png",
+       plot = p,
+       width = 10, height = 5,
+       dpi = 600, bg = "white",
+       device = "png", type = "cairo")
+```
+
+```{r}
+p_prognoos <- ggplot(test, aes(x = kuupaev)) +
+  geom_line(aes(y = Tarbimine, color = "Tegelik"),
+            linewidth = 0.7) +
+  geom_line(aes(y = prognoos11, color = "Prognoositud"),
+            linewidth = 0.7) +
+  scale_color_manual(
+    values = c("Tegelik" = "#174A7E",
+               "Prognoositud" = "#D97706"),
+    breaks = c("Tegelik", "Prognoositud")
+  ) +
+  scale_x_date(
+    breaks = seq(as.Date("2026-01-01"),
+                 as.Date("2026-11-30"), by = "2 months"),
+    labels = c("Jaan", "Märts", "Mai", "Juuli", "Sept", "Nov")
+  ) +
+  labs(title = "Elektritarbimise prognoos 2026",
+       x = NULL,
+       y = "Tarbimisvõimsus (MW)",
+       color = NULL) +
+  theme_minimal(base_size = 16) +
+  theme(
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank(),
+    plot.title = element_text(face = "bold", size = 20),
+    axis.text.x = element_text(hjust = 0.5),
+    legend.position = "bottom",
+    plot.margin = margin(15, 20, 15, 15)
+  )
+
+p_prognoos
+# Salvestamine
+ggsave("figures/prognoos_2026.png",
+       plot = p_prognoos,
+       width = 10, height = 5,
+       dpi = 600, bg = "white",
+       device = "png", type = "cairo")
+```
